@@ -5,67 +5,368 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#06060a" />
-    <meta name="description" content="粒子背景" />
+    <meta name="description" content="jhou 的个人网站。住在深圳，GIS 出身，现在做产品技术支持。粤语母语，正在学英语。" />
     <link rel="icon" href="data:," />
-    <title>粒子背景</title>
+    <title>jhou</title>
     <style>
       * { box-sizing: border-box; }
-      html, body { height: 100%; }
+      html {
+        scroll-behavior: smooth;
+        scroll-padding-top: 88px;
+      }
       body {
         margin: 0;
-        overflow: hidden;
-        overscroll-behavior: none;
-        background:
-          radial-gradient(120% 90% at 50% 42%, #0c0e1c 0%, #080812 45%, #06060a 78%);
+        min-height: 100%;
+        background: #06060a;
         color: #f4f5fa;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
           "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
         -webkit-font-smoothing: antialiased;
-        touch-action: none;
+        text-rendering: optimizeLegibility;
         cursor: crosshair;
-        user-select: none;
-        -webkit-user-select: none;
         -webkit-tap-highlight-color: transparent;
       }
+      ::selection { background: rgba(165, 180, 252, 0.4); }
+      a { color: inherit; }
+
+      /* Particle field stays fixed behind everything; the page scrolls over it. */
       #stage {
         position: fixed;
         inset: 0;
+        z-index: 0;
+        background:
+          radial-gradient(120% 90% at 50% 42%, #0c0e1c 0%, #080812 45%, #06060a 78%);
       }
       #particles {
         display: block;
         width: 100%;
         height: 100%;
       }
-      .placeholder {
+      .vignette {
         position: fixed;
         inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        background: radial-gradient(90% 70% at 50% 45%, transparent 55%, rgba(4, 4, 8, 0.55) 100%);
+      }
+
+      .nav {
+        position: fixed;
+        top: max(16px, env(safe-area-inset-top, 0px));
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 10;
+        display: flex;
+        gap: 4px;
+        padding: 6px;
+        border-radius: 999px;
+        background: rgba(16, 17, 28, 0.55);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        backdrop-filter: blur(18px) saturate(150%);
+        -webkit-backdrop-filter: blur(18px) saturate(150%);
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+        white-space: nowrap;
+      }
+      .nav a {
+        padding: 7px 14px;
+        border-radius: 999px;
+        font-size: 14px;
+        line-height: 1;
+        color: rgba(244, 245, 250, 0.72);
+        text-decoration: none;
+        transition: background 0.2s ease, color 0.2s ease;
+      }
+      .nav a:hover, .nav a:focus-visible {
+        background: rgba(255, 255, 255, 0.1);
+        color: #fff;
+        outline: none;
+      }
+
+      /* Content layer lets clicks fall through to the particle field;
+         only cards, links and the nav take pointer events. */
+      main {
+        position: relative;
+        z-index: 1;
+        pointer-events: none;
+      }
+      .wrap {
+        width: min(880px, calc(100% - 40px));
+        margin: 0 auto;
+      }
+
+      .hero {
+        min-height: 100svh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 96px 20px 88px;
+        position: relative;
+      }
+      .hero .place {
+        margin: 0 0 18px;
+        padding: 7px 16px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.05);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        font-size: 13.5px;
+        letter-spacing: 0.14em;
+        color: rgba(244, 245, 250, 0.75);
+        animation: rise 1.2s ease-out both;
+      }
+      .hero h1 {
+        margin: 0;
+        font-size: clamp(84px, 17vw, 168px);
+        font-weight: 700;
+        line-height: 1.18;
+        padding-bottom: 0.1em;
+        margin-bottom: -0.1em;
+        letter-spacing: -0.02em;
+        background: linear-gradient(180deg, #ffffff 30%, #c3cbf5 78%, #8f9bd8 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+        color: transparent;
+        filter: drop-shadow(0 0 34px rgba(140, 155, 255, 0.28));
+        animation: rise 1.2s 0.12s ease-out both;
+      }
+      .hero .tagline {
+        margin: 26px 0 0;
+        max-width: 560px;
+        font-size: clamp(16.5px, 2.6vw, 20px);
+        line-height: 1.75;
+        color: rgba(244, 245, 250, 0.82);
+        text-shadow: 0 2px 18px rgba(0, 0, 0, 0.6);
+        animation: rise 1.2s 0.24s ease-out both;
+      }
+      .scroll-hint {
+        position: absolute;
+        bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 30px);
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 18px;
+        font-size: 13px;
+        letter-spacing: 0.3em;
+        text-indent: 0.3em;
+        color: rgba(244, 245, 250, 0.55);
+        text-decoration: none;
+        pointer-events: auto;
+        animation: rise 1.2s 0.5s ease-out both;
+      }
+      .scroll-hint .arrow {
+        font-size: 16px;
+        letter-spacing: 0;
+        text-indent: 0;
+        animation: bob 2.2s ease-in-out infinite;
+      }
+      .scroll-hint:hover { color: rgba(244, 245, 250, 0.9); }
+
+      .sections {
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+        padding-bottom: 40px;
+      }
+      .card {
+        pointer-events: auto;
+        cursor: default;
+        border-radius: 26px;
+        padding: clamp(26px, 5vw, 44px);
+        background: linear-gradient(160deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.035));
+        border: 1px solid rgba(255, 255, 255, 0.11);
+        backdrop-filter: blur(20px) saturate(150%);
+        -webkit-backdrop-filter: blur(20px) saturate(150%);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      }
+      .card h2 {
+        margin: 0 0 22px;
+        font-size: clamp(22px, 3.4vw, 27px);
+        font-weight: 650;
+        letter-spacing: 0.02em;
+        display: flex;
+        align-items: baseline;
+        gap: 14px;
+      }
+      .card h2 .no {
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.18em;
+        color: #a5b4fc;
+      }
+      .card p {
+        margin: 0;
+        font-size: 16.5px;
+        line-height: 1.85;
+        color: rgba(244, 245, 250, 0.85);
+      }
+
+      .facts { margin: 0; display: flex; flex-direction: column; }
+      .facts > div {
+        display: flex;
+        gap: 20px;
+        padding: 15px 2px;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .facts > div:first-child { border-top: none; padding-top: 2px; }
+      .facts dt {
+        flex: 0 0 64px;
+        font-size: 14px;
+        letter-spacing: 0.12em;
+        color: rgba(244, 245, 250, 0.5);
+        padding-top: 3px;
+      }
+      .facts dd {
+        margin: 0;
+        font-size: 16.5px;
+        line-height: 1.7;
+        color: rgba(244, 245, 250, 0.92);
+      }
+
+      .paper .meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 18px;
+      }
+      .chip {
+        padding: 5px 12px;
+        border-radius: 999px;
+        font-size: 13px;
+        color: #c7d0ff;
+        background: rgba(129, 140, 248, 0.14);
+        border: 1px solid rgba(165, 180, 252, 0.3);
+      }
+      .paper h3 {
+        margin: 0 0 16px;
+        font-size: clamp(19px, 3vw, 23px);
+        font-weight: 600;
+        line-height: 1.5;
+      }
+      .paper h3 a { text-decoration: none; }
+      .paper h3 a:hover { color: #c7d0ff; }
+      .paper .desc { margin-bottom: 24px; }
+      .paper .desc strong { color: #fff; font-weight: 650; }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 11px 22px;
+        border-radius: 999px;
+        font-size: 15px;
+        font-weight: 600;
+        text-decoration: none;
+        color: #0b0c16;
+        background: linear-gradient(180deg, #ffffff, #dbe1ff);
+        box-shadow: 0 10px 28px rgba(140, 155, 255, 0.28);
+        transition: transform 0.18s ease, box-shadow 0.18s ease;
+      }
+      .btn:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 14px 34px rgba(140, 155, 255, 0.38);
+      }
+
+      .now-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
         display: grid;
-        place-items: center;
-        padding: 24px;
-        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+      .now-list li {
+        display: flex;
+        align-items: baseline;
+        gap: 14px;
+        padding: 18px 20px;
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.045);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        font-size: 16.5px;
+        line-height: 1.55;
+        color: rgba(244, 245, 250, 0.92);
+      }
+      .now-list .no {
+        font-size: 12.5px;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        color: #a5b4fc;
+      }
+      .now-list small {
+        display: block;
+        margin-top: 3px;
+        font-size: 13.5px;
+        color: rgba(244, 245, 250, 0.55);
+      }
+
+      .link-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 20px 22px;
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.045);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        text-decoration: none;
+        transition: background 0.2s ease, border-color 0.2s ease;
+      }
+      .link-row:hover {
+        background: rgba(255, 255, 255, 0.085);
+        border-color: rgba(165, 180, 252, 0.4);
+      }
+      .link-row .name { font-size: 17px; font-weight: 600; }
+      .link-row .url {
+        display: block;
+        margin-top: 3px;
+        font-size: 14px;
+        color: rgba(244, 245, 250, 0.55);
+      }
+      .link-row .go { font-size: 18px; color: #a5b4fc; }
+
+      footer {
+        position: relative;
+        z-index: 1;
         pointer-events: none;
         text-align: center;
+        padding: 0 20px calc(max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)) + 40px);
+        font-size: 13.5px;
+        letter-spacing: 0.22em;
+        text-indent: 0.22em;
+        color: rgba(244, 245, 250, 0.4);
       }
-      .placeholder p {
-        margin: 0;
-        font-size: clamp(15px, 2.4vw, 19px);
-        font-weight: 400;
-        letter-spacing: 0.42em;
-        text-indent: 0.42em;
-        color: rgba(244, 245, 250, 0.78);
-        text-shadow: 0 0 24px rgba(160, 175, 255, 0.35);
-        animation: rise 1.8s ease-out both;
-      }
-      .placeholder .hint {
-        color: rgba(244, 245, 250, 0.38);
-        letter-spacing: 0.18em;
-      }
+
       @keyframes rise {
-        from { opacity: 0; transform: translateY(10px); }
+        from { opacity: 0; transform: translateY(14px); }
         to { opacity: 1; transform: translateY(0); }
       }
+      .scroll-hint { animation-name: rise-hint; }
+      @keyframes rise-hint {
+        from { opacity: 0; transform: translate(-50%, 14px); }
+        to { opacity: 1; transform: translate(-50%, 0); }
+      }
+      @keyframes bob {
+        0%, 100% { transform: translateY(0); opacity: 0.55; }
+        50% { transform: translateY(6px); opacity: 1; }
+      }
+
+      @media (max-width: 560px) {
+        .nav a { padding: 7px 11px; font-size: 13.5px; }
+        .wrap { width: calc(100% - 32px); }
+        .now-list { grid-template-columns: 1fr; }
+        .facts dt { flex-basis: 52px; }
+        .hero { padding-top: 84px; }
+      }
       @media (prefers-reduced-motion: reduce) {
-        .placeholder p { animation: none; }
+        html { scroll-behavior: auto; }
+        .hero .place, .hero h1, .hero .tagline, .scroll-hint,
+        .scroll-hint .arrow { animation: none; }
       }
     </style>
   </head>
@@ -73,9 +374,78 @@
     <div id="stage">
       <canvas id="particles" aria-hidden="true"></canvas>
     </div>
-    <main class="placeholder">
-      <p>标题待定<span class="hint"> · 点击任意处</span></p>
+    <div class="vignette" aria-hidden="true"></div>
+
+    <nav class="nav" aria-label="页面导航">
+      <a href="#about">关于我</a>
+      <a href="#paper">论文</a>
+      <a href="#now">正在做的事</a>
+      <a href="#links">链接</a>
+    </nav>
+
+    <main>
+      <section class="hero">
+        <p class="place">深圳 · SHENZHEN</p>
+        <h1>jhou</h1>
+        <p class="tagline">住在深圳。GIS 出身，现在做产品技术支持。<br />粤语母语，正在学英语。</p>
+        <a class="scroll-hint" href="#about">向下滚动<span class="arrow" aria-hidden="true">↓</span></a>
+      </section>
+
+      <div class="wrap sections">
+        <section class="card" id="about">
+          <h2><span class="no">01</span>关于我</h2>
+          <dl class="facts">
+            <div>
+              <dt>背景</dt>
+              <dd>2024 年 GIS 本科毕业</dd>
+            </div>
+            <div>
+              <dt>日常</dt>
+              <dd>喜欢健身、读书</dd>
+            </div>
+            <div>
+              <dt>状态</dt>
+              <dd>给大脑断食（mindfasting）</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="card paper" id="paper">
+          <h2><span class="no">02</span>论文</h2>
+          <div class="meta">
+            <span class="chip">第一作者</span>
+            <span class="chip">Forests · 2023</span>
+            <span class="chip">分类精度 96.78%</span>
+          </div>
+          <h3><a href="https://doi.org/10.3390/f14091838" target="_blank" rel="noopener">Coupling UAV Hyperspectral and LiDAR Data for Mangrove Classification Using XGBoost in China's Pinglu Canal Estuary</a></h3>
+          <p class="desc">无人机高光谱 + 激光雷达，给红树林做分类，精度 <strong>96.78%</strong>。</p>
+          <a class="btn" href="https://doi.org/10.3390/f14091838" target="_blank" rel="noopener">阅读论文 <span aria-hidden="true">↗</span></a>
+        </section>
+
+        <section class="card" id="now">
+          <h2><span class="no">03</span>正在做的事</h2>
+          <ul class="now-list">
+            <li><span class="no">01</span><span>学英语<small>雅思 / BEC</small></span></li>
+            <li><span class="no">02</span><span>健身</span></li>
+            <li><span class="no">03</span><span>读书</span></li>
+            <li><span class="no">04</span><span>折腾 AI 和小工具</span></li>
+          </ul>
+        </section>
+
+        <section class="card" id="links">
+          <h2><span class="no">04</span>链接</h2>
+          <a class="link-row" href="https://github.com/jaydenou" target="_blank" rel="noopener">
+            <span>
+              <span class="name">GitHub</span>
+              <span class="url">github.com/jaydenou</span>
+            </span>
+            <span class="go" aria-hidden="true">↗</span>
+          </a>
+        </section>
+      </div>
     </main>
+
+    <footer>jhou · 深圳</footer>
 
     <script>
       (function () {
@@ -469,5 +839,6 @@
         resize();
       })();
     </script>
+
   </body>
 </html>

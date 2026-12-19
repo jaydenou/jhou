@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#06060a" />
+    <meta name="description" content="粒子背景" />
+    <link rel="icon" href="data:," />
+    <title>粒子背景</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        overflow: hidden;
+        overscroll-behavior: none;
+        background:
+          radial-gradient(120% 90% at 50% 42%, #0c0e1c 0%, #080812 45%, #06060a 78%);
+        color: #f4f5fa;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+        -webkit-font-smoothing: antialiased;
+        touch-action: none;
+        cursor: crosshair;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #stage {
+        position: fixed;
+        inset: 0;
+      }
+      #particles {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .placeholder {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+        pointer-events: none;
+        text-align: center;
+      }
+      .placeholder p {
+        margin: 0;
+        font-size: clamp(15px, 2.4vw, 19px);
+        font-weight: 400;
+        letter-spacing: 0.42em;
+        text-indent: 0.42em;
+        color: rgba(244, 245, 250, 0.78);
+        text-shadow: 0 0 24px rgba(160, 175, 255, 0.35);
+        animation: rise 1.8s ease-out both;
+      }
+      .placeholder .hint {
+        color: rgba(244, 245, 250, 0.38);
+        letter-spacing: 0.18em;
+      }
+      @keyframes rise {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .placeholder p { animation: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <canvas id="particles" aria-hidden="true"></canvas>
+    </div>
+    <main class="placeholder">
+      <p>标题待定<span class="hint"> · 点击任意处</span></p>
+    </main>
+
+    <script>
+      (function () {
+        'use strict';
+
+        var COUNT = 200;
+        // Tuned from the component defaults so the field fills a portrait
+        // phone viewport too, not just a wide desktop hero.
+        var SPREAD = 8;
+        var DEPTH = 2;
+        var CAMERA = 20;
+        var FOCAL = 1 / Math.tan((7.5 * Math.PI) / 180);
+        var INTRO_SECONDS = 1.8;
+        var BURST_SECONDS = 1.5;
+        var BURST_SPEED = 520;
+        var BURST_WIDTH = 46;
+        var MAX_BURSTS = 4;
+
+        var canvas = document.getElementById('particles');
+        var stage = document.getElementById('stage');
+        var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        var gl = canvas.getContext('webgl2', {
+          alpha: true,
+          premultipliedAlpha: true,
+          antialias: false,
+          depth: false,
+          stencil: false
+        });
+
+        if (!gl) {
+          // No WebGL2: keep the dark backdrop and the placeholder line.
+          return;
+        }
+
+        var VERTEX = [
+          '#version 300 es',
+          'precision highp float;',
+          'layout(location = 0) in vec2 aCorner;',
+          'layout(location = 1) in vec3 aPosition;',
+          'layout(location = 2) in vec4 aRandom;',
+          'uniform mat3 uRotation;',
+          'uniform vec3 uOffset;',
+          'uniform float uTime;',
+          'uniform float uAspect;',
+          'uniform vec2 uView;',
+          'uniform float uRatio;',
+          'uniform vec4 uBursts[' + MAX_BURSTS + '];',
+          'uniform int uBurstCount;',
+          'uniform float uReveal;',
+          'out vec2 vLocal;',
+          'out float vRadius;',
+          'out float vHalo;',
+          'out float vAlpha;',
+          'out float vSeed;',
+          'void main() {',
+          '  vec3 pos = aPosition * ' + SPREAD.toFixed(1) + ';',
+          '  pos.z *= ' + DEPTH.toFixed(1) + ';',
+          '  vec3 wobble = vec3(',
+          '    sin(uTime * aRandom.z + 6.2831 * aRandom.w) * mix(0.1, 1.5, aRandom.x),',
+          '    sin(uTime * aRandom.y + 6.2831 * aRandom.x) * mix(0.1, 1.5, aRandom.w),',
+          '    sin(uTime * aRandom.w + 6.2831 * aRandom.y) * mix(0.1, 1.5, aRandom.z));',
+          '  vec3 world = uRotation * pos + uOffset + wobble;',
+          '  vec3 view = world - vec3(0.0, 0.0, ' + CAMERA.toFixed(1) + ');',
+          '  float dist = length(view);',
+          '  float ahead = -view.z;',
+          '  if (ahead < 0.1 || ahead > 100.0) {',
+          '    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);',
+          '    vLocal = vec2(0.0); vRadius = 0.0; vHalo = 0.0; vAlpha = 0.0; vSeed = 0.0;',
+          '    return;',
+          '  }',
+          '  vec2 ndc = vec2(view.x * ' + FOCAL.toFixed(6) + ' / uAspect,',
+          '                  view.y * ' + FOCAL.toFixed(6) + ') / ahead;',
+          '  vec2 screen = (ndc * 0.5 + 0.5) * uView;',
+          '  vec2 shift = vec2(0.0);',
+          '  float flash = 0.0;',
+          '  for (int i = 0; i < ' + MAX_BURSTS + '; i++) {',
+          '    if (i >= uBurstCount) break;',
+          '    vec4 burst = uBursts[i];',
+          '    vec2 delta = screen - burst.xy;',
+          '    float reach = length(delta);',
+          '    float wave = exp(-pow((reach - burst.z * ' + BURST_SPEED.toFixed(1) + ') / ' + BURST_WIDTH.toFixed(1) + ', 2.0));',
+          '    vec2 away = reach > 0.001 ? delta / reach : vec2(0.0);',
+          '    float fade = (1.0 - burst.z) * (1.0 - burst.z);',
+          '    shift += away * wave * fade * 56.0 * smoothstep(0.0, 30.0, reach);',
+          '    flash += wave * fade;',
+          '  }',
+          '  screen += shift;',
+          // Base size with sizeRandomness 1, scaled by distance.
+          '  float diameter = 80.0 * (1.0 + (aRandom.x - 0.5)) / dist',
+          '    * (1.0 + min(flash, 1.0) * 0.6);',
+          '  float device = diameter * uRatio;',
+          '  float radius = max(diameter, 1.0 / uRatio) * 0.5;',
+          '  float coverage = min(1.0, device * device);',
+          '  float halo = radius * 2.5 + 2.0;',
+          '  float extent = radius + halo + 1.5;',
+          // Twinkle 0.3.
+          '  float twinkle = 1.0 - 0.3 * 0.6 * (0.5 + 0.5 *',
+          '    sin(uTime * (6.0 + aRandom.y * 14.0) + aRandom.w * 40.0));',
+          '  float edge = smoothstep(1.0, 4.0, ahead);',
+          '  float reveal = clamp(uReveal * 1.6 - aRandom.z * 0.6, 0.0, 1.0);',
+          '  vLocal = aCorner * extent;',
+          '  vRadius = radius;',
+          '  vHalo = halo;',
+          '  vSeed = aRandom.y;',
+          '  vAlpha = min(1.0, coverage * twinkle * (1.0 + flash * 1.4))',
+          '    * edge * reveal * reveal;',
+          '  gl_Position = vec4((screen + aCorner * extent) / uView * 2.0 - 1.0, 0.0, 1.0);',
+          '}'
+        ].join('\n');
+
+        var FRAGMENT = [
+          '#version 300 es',
+          'precision highp float;',
+          'uniform float uRatio;',
+          'uniform float uTime;',
+          'in vec2 vLocal;',
+          'in float vRadius;',
+          'in float vHalo;',
+          'in float vAlpha;',
+          'in float vSeed;',
+          'out vec4 outColor;',
+          'void main() {',
+          '  float soft = 0.7 / uRatio;',
+          '  float d = length(vLocal);',
+          '  float shape = 1.0 - smoothstep(vRadius - soft, vRadius + soft, d);',
+          // Glow 0.5.
+          '  float halo = exp(-d / (vHalo * 0.35)) * 0.5 * 0.4;',
+          '  float alpha = clamp(shape + halo * (1.0 - shape), 0.0, 1.0) * vAlpha;',
+          '  if (alpha < 0.002) discard;',
+          '  vec2 uv = vLocal / max(vRadius * 2.0, 0.0001) + 0.5;',
+          '  vec3 color = clamp(vec3(1.0) + 0.2 * sin(uv.yxx + uTime + vSeed * 6.2831), 0.0, 1.0);',
+          '  outColor = vec4(color * alpha, alpha);',
+          '}'
+        ].join('\n');
+
+        function compile(type, source) {
+          var shader = gl.createShader(type);
+          gl.shaderSource(shader, source);
+          gl.compileShader(shader);
+          if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+            gl.deleteShader(shader);
+            return null;
+          }
+          return shader;
+        }
+
+        var vertexShader = compile(gl.VERTEX_SHADER, VERTEX);
+        var fragmentShader = compile(gl.FRAGMENT_SHADER, FRAGMENT);
+        if (!vertexShader || !fragmentShader) return;
+        var program = gl.createProgram();
+        gl.attachShader(program, vertexShader);
+        gl.attachShader(program, fragmentShader);
+        gl.linkProgram(program);
+        gl.deleteShader(vertexShader);
+        gl.deleteShader(fragmentShader);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return;
+
+        var uniforms = {};
+        var uniformCount = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS);
+        for (var i = 0; i < uniformCount; i++) {
+          var info = gl.getActiveUniform(program, i);
+          if (info) uniforms[info.name.replace('[0]', '')] = gl.getUniformLocation(program, info.name);
+        }
+
+        // Seeded random so the field looks the same on every visit.
+        function seeded(seed) {
+          var state = seed >>> 0;
+          return function () {
+            state = (state + 0x6d2b79f5) >>> 0;
+            var t = state;
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+          };
+        }
+
+        var next = seeded(1);
+        var positions = new Float32Array(COUNT * 3);
+        var randoms = new Float32Array(COUNT * 4);
+        for (var p = 0; p < COUNT; p++) {
+          var x, y, z, len;
+          do {
+            x = next() * 2 - 1;
+            y = next() * 2 - 1;
+            z = next() * 2 - 1;
+            len = x * x + y * y + z * z;
+          } while (len > 1 || len === 0);
+          var r = Math.cbrt(next());
+          positions[p * 3] = x * r;
+          positions[p * 3 + 1] = y * r;
+          positions[p * 3 + 2] = z * r;
+          randoms[p * 4] = next();
+          randoms[p * 4 + 1] = next();
+          randoms[p * 4 + 2] = next();
+          randoms[p * 4 + 3] = next();
+        }
+
+        function makeBuffer(data) {
+          var buffer = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+          gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+          return buffer;
+        }
+
+        var vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+        makeBuffer(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        makeBuffer(positions);
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+        gl.vertexAttribDivisor(1, 1);
+        makeBuffer(randoms);
+        gl.enableVertexAttribArray(2);
+        gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 0, 0);
+        gl.vertexAttribDivisor(2, 1);
+        gl.bindVertexArray(null);
+
+        var view = { width: 1, height: 1, ratio: 1 };
+        var pointer = { nx: 0, ny: 0, inside: false };
+        var state = {
+          clock: 0,
+          spin: 0,
+          offsetX: 0,
+          offsetY: 0,
+          reveal: reduceMotion ? 1 : 0
+        };
+        var bursts = [];
+        var packedBursts = new Float32Array(MAX_BURSTS * 4);
+        var raf = 0;
+        var last = 0;
+
+        function clamp(v, min, max) { return Math.min(max, Math.max(min, v)); }
+        function easeOut(t) { return 1 - Math.pow(1 - clamp(t, 0, 1), 3); }
+
+        function rotationMatrix() {
+          var elapsed = state.clock * 1000;
+          var x = reduceMotion ? 0 : Math.sin(elapsed * 0.0002) * 0.1;
+          var y = reduceMotion ? 0 : Math.cos(elapsed * 0.0005) * 0.15;
+          var z = reduceMotion ? 0 : state.spin;
+          var sx = Math.sin(x), cx = Math.cos(x);
+          var sy = Math.sin(y), cy = Math.cos(y);
+          var sz = Math.sin(z), cz = Math.cos(z);
+          return [
+            cy * cz + sy * sx * sz, cx * sz, -sy * cz + cy * sx * sz,
+            -cy * sz + sy * sx * cz, cx * cz, sy * sz + cy * sx * cz,
+            sy * cx, -sx, cy * cx
+          ];
+        }
+
+        function render() {
+          gl.viewport(0, 0, canvas.width, canvas.height);
+          gl.clearColor(0, 0, 0, 0);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+          var burstCount = 0;
+          for (var i = bursts.length - 1; i >= 0 && burstCount < MAX_BURSTS; i--) {
+            packedBursts[burstCount * 4] = bursts[i].x;
+            packedBursts[burstCount * 4 + 1] = bursts[i].y;
+            packedBursts[burstCount * 4 + 2] = bursts[i].age / BURST_SECONDS;
+            packedBursts[burstCount * 4 + 3] = 1;
+            burstCount++;
+          }
+
+          gl.useProgram(program);
+          gl.bindVertexArray(vao);
+          gl.uniformMatrix3fv(uniforms.uRotation, false, rotationMatrix());
+          gl.uniform3f(
+            uniforms.uOffset,
+            state.offsetX,
+            state.offsetY,
+            -(1 - easeOut(state.reveal)) * 70
+          );
+          gl.uniform1f(uniforms.uTime, state.clock);
+          // Floor the aspect at 1 so portrait screens widen the horizontal
+          // field of view instead of cropping most particles off-screen.
+          gl.uniform1f(uniforms.uAspect, Math.max(view.width / view.height, 1));
+          gl.uniform2f(uniforms.uView, view.width, view.height);
+          gl.uniform1f(uniforms.uRatio, view.ratio);
+          gl.uniform4fv(uniforms.uBursts, packedBursts);
+          gl.uniform1i(uniforms.uBurstCount, burstCount);
+          gl.uniform1f(uniforms.uReveal, state.reveal);
+          gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, COUNT);
+          gl.bindVertexArray(null);
+        }
+
+        function frame(now) {
+          raf = 0;
+          if (document.hidden) return;
+          var dt = last ? clamp((now - last) / 1000, 0.0005, 0.05) : 1 / 60;
+          last = now;
+
+          // Speed 0.1.
+          var pace = dt * 0.1;
+          state.clock += pace;
+          state.spin += pace * 0.6;
+
+          // Parallax: the field leans away from the pointer (hoverFactor 1).
+          var follow = 1 - Math.exp(-dt / 0.35);
+          var targetX = pointer.inside ? -pointer.nx : 0;
+          var targetY = pointer.inside ? -pointer.ny : 0;
+          state.offsetX += (targetX - state.offsetX) * follow;
+          state.offsetY += (targetY - state.offsetY) * follow;
+
+          for (var i = bursts.length - 1; i >= 0; i--) {
+            bursts[i].age += dt;
+            if (bursts[i].age >= BURST_SECONDS) bursts.splice(i, 1);
+          }
+
+          if (state.reveal < 1) {
+            state.reveal = Math.min(1, state.reveal + dt / INTRO_SECONDS);
+          }
+
+          render();
+          raf = requestAnimationFrame(frame);
+        }
+
+        function wake() {
+          if (!raf && !document.hidden && !reduceMotion) {
+            last = 0;
+            raf = requestAnimationFrame(frame);
+          }
+        }
+
+        function resize() {
+          var width = Math.max(1, stage.clientWidth);
+          var height = Math.max(1, stage.clientHeight);
+          var ratio = Math.min(window.devicePixelRatio || 1, 2);
+          view.width = width;
+          view.height = height;
+          canvas.width = Math.max(1, Math.round(width * ratio));
+          canvas.height = Math.max(1, Math.round(height * ratio));
+          view.ratio = canvas.width / width;
+          render();
+          wake();
+        }
+
+        function locate(event) {
+          var rect = stage.getBoundingClientRect();
+          var x = event.clientX - rect.left;
+          var y = event.clientY - rect.top;
+          pointer.inside = x >= 0 && y >= 0 && x <= rect.width && y <= rect.height;
+          pointer.nx = (x / Math.max(1, rect.width)) * 2 - 1;
+          pointer.ny = -((y / Math.max(1, rect.height)) * 2 - 1);
+          return { x: x, y: rect.height - y };
+        }
+
+        window.addEventListener('pointermove', function (event) {
+          locate(event);
+          wake();
+        }, { passive: true });
+
+        window.addEventListener('pointerdown', function (event) {
+          var point = locate(event);
+          if (!pointer.inside || reduceMotion) return;
+          bursts.push({ x: point.x, y: point.y, age: 0 });
+          if (bursts.length > MAX_BURSTS) bursts.shift();
+          wake();
+        }, { passive: true });
+
+        window.addEventListener('pointerup', function (event) {
+          if (event.pointerType !== 'mouse') pointer.inside = false;
+        }, { passive: true });
+        window.addEventListener('pointercancel', function () {
+          pointer.inside = false;
+        }, { passive: true });
+        document.documentElement.addEventListener('pointerleave', function () {
+          pointer.inside = false;
+        });
+
+        document.addEventListener('visibilitychange', function () {
+          if (document.hidden) {
+            if (raf) cancelAnimationFrame(raf);
+            raf = 0;
+            last = 0;
+          } else {
+            wake();
+          }
+        });
+
+        if (window.ResizeObserver) {
+          new ResizeObserver(resize).observe(stage);
+        } else {
+          window.addEventListener('resize', resize);
+        }
+
+        resize();
+      })();
+    </script>
+  </body>
+</html>
